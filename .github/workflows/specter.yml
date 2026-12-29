@@ -1,0 +1,72 @@
+name: Specter Pages
+
+on:
+  push:
+    branches: [master, specter-preview]
+  workflow_dispatch:
+  schedule:
+    - cron: '8,23,38,53 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: specter-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check the theme and badge adapters
+        run: node --test _specter/tests/*.test.mjs
+      - uses: actions/configure-pages@v5
+      - name: Render the original Markdown and assets
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+      - name: Apply Specter to a separate publication directory
+        run: node _specter/build.mjs
+      - name: Check the preview without credentials
+        if: github.ref != 'refs/heads/master'
+        run: node _specter/update.mjs --offline
+      - name: Update public badge values
+        if: github.ref == 'refs/heads/master'
+        env:
+          HTB_APP_TOKEN: ${{ secrets.HTB_APP_TOKEN }}
+          THM_PUBLIC_ID: ${{ vars.THM_PUBLIC_ID }}
+        run: node _specter/update.mjs
+      - name: Verify the static output
+        run: node _specter/check.mjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ./_publish
+          retention-days: 1
+
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
