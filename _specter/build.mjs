@@ -55,8 +55,27 @@ for(const file of [...pages(out)]){
   const sibling=join(out,path.slice(0,-10),'specter-instrument.html')
   if(existsSync(sibling))throw Error('Instrument output collision')
   const skin='<style>html,body{background:#07121b!important;color:#f5faff!important;font-family:system-ui,sans-serif!important}a{color:#63c3f6!important}h1,h2,h3{color:#f5faff!important}input{accent-color:#5ee6ae}</style>'
-  writeFileSync(sibling,html.replace(/<\/head>/i,skin+'</head>'))
-  body='<iframe sandbox="allow-scripts allow-popups" src="./specter-instrument.html" title="Musichack synthesizer"></iframe><a href="./specter-instrument.html">Open synthesizer</a>'
+  const embedded = join(out, path.slice(0,-10), 'specter-keys.html')
+  if (existsSync(embedded)) throw Error('Instrument output collision')
+  const solo = html.replace(/<\/head>/i, skin + '</head>')
+  writeFileSync(sibling, solo)
+
+  let context = ''
+  const keys = solo
+    .replace(/<head\b[^>]*>/i, '$&<base target="_blank">')
+    .replace(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>\s*(Back|Home|Context)\s*<\/a>/gi,
+      (_, url, label) => {
+        if (/^context$/i.test(label) && /^https:\/\/(www\.)?linkedin\.com\//i.test(url))
+          context = '<a href="' + url + '" target="_blank" rel="noopener noreferrer">Context ↗</a>'
+        return ''
+      })
+    .replace(/(<br>\s*){3,}(?=<a class="collapsible")/i, '<br><br>')
+  writeFileSync(embedded, keys)
+
+  body = '<iframe sandbox="allow-scripts allow-popups" src="./specter-keys.html" title="Musichack synthesizer"></iframe>' +
+    '<div role="navigation" aria-label="Synthesizer links" style="display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;font:1rem var(--mono)">' +
+    '<a href="/">Home</a>' + context +
+    '<a style="margin-left:auto" href="./specter-instrument.html">Open synthesizer</a></div>'
  }else{
   // The stock theme's own scripts would compete with the new header and styles.
   body=body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')
